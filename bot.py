@@ -141,11 +141,21 @@ def card(mint, p, s, pts, profile):
             f"<i>Memecoins can go to zero. DYOR.</i>")
     tweet = (f"👀 ${base['symbol']} is on my radar\n\nMC {money(mc)} | 1h vol {money(p['volume']['h1'])} "
              f"| {chg:+.0f}% 1h\n\nCA: {mint}\n\nNFA, DYOR")
-    rows = [[{"text": "⚡ AXIOM", "url": f"https://axiom.trade{mint}"},
-             {"text": "🟣 FOMO", "url": f"https://fomo.family{mint}"}],
-            [{"text": "📈 Chart", "url": p["url"]},
-             {"text": "🐦 Post tweet", "url": "https://x.com" + urllib.parse.quote(tweet)}]]
-    x = [l["url"] for l in profile.get("links") or [] if l.get("type") == "twitter"]
+    # Telegram requires every inline-button URL to be a valid absolute URL.
+    # Keep the trading-site buttons on their homepages rather than appending
+    # the mint to the hostname (which creates an invalid hostname).
+    chart_url = p.get("url") or f"https://dexscreener.com/solana/{mint}"
+    tweet_url = "https://x.com/intent/tweet?text=" + urllib.parse.quote(tweet, safe="")
+    rows = [
+        [{"text": "⚡ AXIOM", "url": "https://axiom.trade/"},
+         {"text": "🟣 FOMO", "url": "https://fomo.family/"}],
+        [{"text": "📈 Chart", "url": chart_url},
+         {"text": "🐦 Post tweet", "url": tweet_url}]
+    ]
+    x = [l.get("url", "") for l in profile.get("links") or []
+         if l.get("type") == "twitter" and
+         isinstance(l.get("url"), str) and
+         l["url"].startswith(("https://", "http://"))]
     if x:
         rows.append([{"text": "🔎 Coin’s X", "url": x[0]}])
     return text, {"inline_keyboard": rows}, info.get("imageUrl") or profile.get("icon")
