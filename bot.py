@@ -10,6 +10,7 @@ STATE = "state.json"
 # ---- tune these ----
 MIN_LIQ, MIN_VOL_H1, MIN_MC, MAX_MC = 15_000, 10_000, 20_000, 3_000_000
 MAX_TOP10, MIN_LP_LOCK, MAX_AGE_H = 35, 90, 72
+MIN_HOLDERS, MAX_INSIDER_PCT, MAX_INSIDERS, MIN_AVG_TRADE = 500, 5, 10, 30
 CALL_SCORE, WATCH_SCORE, MAX_PER_SCAN, EVERY = 70, 55, 3, 120
 
 HYPE = ["🚨 WAKE UP, THIS ONE’S COOKING", "🔥 THE CHART JUST STOOD UP", "👀 SOMETHING’S BREWING HERE",
@@ -72,7 +73,16 @@ def safety(mint):
     lp = max([(m.get("lp") or {}).get("lpLockedPct", 0) for m in r.get("markets") or []] or [0])
     if not holders or top10 > MAX_TOP10 or lp < MIN_LP_LOCK:
         return None
-    return {"top10": top10, "lp": lp, "insiders": r.get("graphInsidersDetected") or 0}
+    n = r.get("totalHolders") or 0
+    insiders = r.get("graphInsidersDetected") or 0
+    supply = (r.get("token") or {}).get("supply") or 0
+    linked = sum(x.get("tokenAmount") or 0 for x in r.get("insiderNetworks") or [])
+    held = max(sum(h.get("pct", 0) for h in holders if h.get("insider")),
+               100 * linked / supply if supply else 0)
+    if n < MIN_HOLDERS or insiders > MAX_INSIDERS or held > MAX_INSIDER_PCT:
+        print("skipped", mint, "holders", n, "insiders", insiders, f"insider% {held:.1f}")
+        return None
+    return {"top10": top10, "lp": lp, "insiders": insiders, "holders": n, "held": held}
 
 def score(p, s):
     tx = (p.get("txns") or {}).get("h1") or {}
@@ -105,7 +115,7 @@ def card(mint, p, s, pts, profile):
             f"💰 MC {money(mc)}  💧 Liq {money(p['liquidity']['usd'])}\n"
             f"📊 1h vol {money(p['volume']['h1'])}  📈 {chg:+.0f}%\n"
             f"🛒 {tx.get('buys',0)} buys / {tx.get('sells',0)} sells  ⏱ {age:.1f}h old\n"
-            f"🛡 Top 10: {s['top10']:.0f}% · LP locked {s['lp']:.0f}% · insiders {s['insiders']}\n\n"
+            f"🛡 Top 10: {s['top10']:.0f}% · LP locked {s['lp']:.0f}% \n👥 {s['holders']:,} holders · insiders hold {s['held']:.1f}%\n\n"
             f"📋 CA (tap to copy)\n<code>{mint}</code>\n\n"
             f"<i>Memecoins can go to zero. DYOR.</i>")
     tweet = (f"👀 ${base['symbol']} is on my radar\n\nMC {money(mc)} | 1h vol {money(p['volume']['h1'])} "
@@ -150,6 +160,7 @@ def scan(state):
         mc = p.get("marketCap") or p.get("fdv") or 0
         age = (time.time() - p.get("pairCreatedAt", 0) / 1000) / 3600
         if (liq < MIN_LIQ or (p.get("volume") or {}).get("h1", 0) < MIN_VOL_H1
+                or p["volume"]["h1"] / max(sum(((p.get("txns") or {}).get("h1") or {}).values()), 1) < MIN_AVG_TRADE
                 or not MIN_MC <= mc <= MAX_MC or age > MAX_AGE_H):
             continue
         s = safety(m)
