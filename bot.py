@@ -147,8 +147,8 @@ def card(mint, p, s, pts, profile):
     chart_url = p.get("url") or f"https://dexscreener.com/solana/{mint}"
     tweet_url = "https://x.com/intent/tweet?text=" + urllib.parse.quote(tweet, safe="")
     rows = [
-        [{"text": "⚡ AXIOM", "url": "https://axiom.trade/"},
-         {"text": "🟣 FOMO", "url": "https://fomo.family/"}],
+        [{"text": "⚡ AXIOM", "url": f"https://axiom.trade{mint}"}],
+        [{"text": "🟣 FOMO", "url": f"https://fomo.family/tokens/solana/{mint}?r=DKJSH"}],
         [{"text": "📈 Chart", "url": chart_url},
          {"text": "🐦 Post tweet", "url": tweet_url}]
     ]
