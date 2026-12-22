@@ -4,8 +4,8 @@ import requests
 
 TOKEN = os.environ["TELEGRAM_TOKEN"].strip()
 CHAT = os.environ.get("CHAT_ID", "").strip()
-TG = f"https://telegram.org{TOKEN}"
-DS = "https://dexscreener.com"
+TG = f"https://api.telegram.org/bot{TOKEN}"
+DS = "https://api.dexscreener.com"
 STATE = "state.json"
 
 # ---- tune these ----
@@ -63,7 +63,7 @@ def candidates():
             if t.get("chainId") == "solana":
                 found.setdefault(t["tokenAddress"], t)
     for path in ("new_pools?page=1", "new_pools?page=2", "trending_pools?page=1"):
-        data = get("https://geckoterminal.com" + path) or {}
+        data = get("https://api.geckoterminal.com/api/v2/networks/solana/" + path) or {}
         for pool in data.get("data") or []:
             ref = ((pool.get("relationships") or {}).get("base_token") or {}).get("data") or {}
             if ref.get("id", "").startswith("solana_"):
@@ -81,7 +81,7 @@ def pairs(mints):
     return best
 
 def safety(mint):
-    r = get(f"https://rugcheck.xyz{mint}/report")
+    r = get(f"https://api.rugcheck.xyz/v1/tokens/{mint}/report")
     if not r or r.get("rugged") or r.get("mintAuthority") or r.get("freezeAuthority"):
         return None
     if any(x.get("level") == "danger" for x in r.get("risks") or []):
@@ -210,7 +210,7 @@ def main():
         if not CHAT:
             sys.exit("Send your bot a message in Telegram first, then run again.")
         print("Your CHAT_ID is", CHAT, flush=True)
-       try:
+    try:
         with open(STATE) as f:
             state = json.load(f)
     except (OSError, ValueError):
