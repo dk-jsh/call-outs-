@@ -1,4 +1,5 @@
-import os, sys, json, time, html, random, urllib.parse
+import os, sys, json, time, html, random, urllib.parse, threading
+from http.server import HTTPServer, BaseHTTPRequestHandler
 import requests
 
 TOKEN = os.environ["TELEGRAM_TOKEN"].strip()
@@ -11,11 +12,24 @@ STATE = "state.json"
 MIN_LIQ, MIN_VOL_H1, MIN_MC, MAX_MC = 10_000, 6_000, 15_000, 3_000_000
 MAX_TOP10, MIN_LP_LOCK, MAX_AGE_H = 35, 90, 72
 MIN_HOLDERS, MAX_INSIDER_PCT, MAX_INSIDERS, MIN_AVG_TRADE = 150, 7, 15, 20
-CALL_SCORE, WATCH_SCORE, MAX_PER_SCAN, EVERY = 70, 48, 5, 120
+CALL_SCORE, WATCH_SCORE, MAX_PER_SCAN, EVERY = 70, 48, 5, 60
 
 HYPE = ["🚨 WAKE UP, THIS ONE’S COOKING", "🔥 THE CHART JUST STOOD UP", "👀 SOMETHING’S BREWING HERE",
         "⚡ VOLUME CAME THROUGH THE DOOR", "🛎️ ORDER UP: FRESH MOMENTUM"]
 WATCH = ["🔭 ON THE RADAR", "🧪 EARLY ONE, WATCH CLOSELY", "🐣 FRESH OUT THE SHELL"]
+
+class PingHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"Bot is alive")
+    def log_message(self, format, *args):
+        pass
+
+def start_keepalive():
+    port = int(os.environ.get("PORT", 10000))
+    server = HTTPServer(("0.0.0.0", port), PingHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
 
 def get(url):
     try:
@@ -76,7 +90,7 @@ def safety(mint):
     holders = [h for h in r.get("topHolders") or []
                if h.get("owner") not in pools and h.get("address") not in pools]
     top10 = sum(h.get("pct", 0) for h in holders[:10])
-    lp = max([(m.get("lp") or {}).get("lpLockedPct", 0) for m in r.get("markets") or []] or [0])
+    lp = max([(m.get("lp") or {}).get("lpLockedPct", 0) for m in r.get("markets") or []] or)
     if not holders or top10 > MAX_TOP10 or lp < MIN_LP_LOCK:
         return None
     n = r.get("totalHolders") or 0
@@ -149,7 +163,7 @@ def follow_ups(state):
     for m, p in pairs(list(live)).items():
         c = live[m]
         x = float(p.get("marketCap") or p.get("fdv") or 0) / c["mc"]
-        hit = max([n for n in (2, 3, 5, 10, 25) if x >= n] or [0])
+        hit = max([n for n in (2, 3, 5, 10, 25) if x >= n] or)
         if hit > c["best"]:
             c["best"] = hit
             send(f"🚀🚀 <b>${html.escape(c['sym'])} JUST DID {hit}X</b> since the alert!", reply=c["id"])
@@ -180,10 +194,11 @@ def scan(state):
                         "sym": p["baseToken"]["symbol"], "id": r["result"]["message_id"], "best": 0}
     with open(STATE, "w") as f:
         json.dump(state, f)
-    print(f"scanned {len(found)} coins, {len(ready)} passed")
+    print(f"scanned {len(found)} coins, {len(ready)} passed", flush=True)
 
 def main():
     global CHAT
+    start_keepalive()
     if not CHAT:
         for u in reversed(tg("getUpdates").get("result", [])):
             msg = u.get("message") or u.get("channel_post")
@@ -199,9 +214,9 @@ def main():
         send("🤖 <b>DK Callouts is LIVE.</b> Hunting now… 👀")
     while True:
         try: scan(state)
-        except Exception as e: print("scan error:", e)
+        except Exception as e: print("scan error:", e, flush=True)
         if "--once" in sys.argv: break
-        time.sleep(EVERY)
+time.sleep(EVERY)
 
-if __name__ == "__main__":
-    main()
+if name == "main":
+main()
