@@ -4,8 +4,8 @@ import requests
 
 TOKEN = os.environ["TELEGRAM_TOKEN"].strip()
 CHAT = os.environ.get("CHAT_ID", "").strip()
-TG = f"https://api.telegram.org/bot{TOKEN}"
-DS = "https://api.dexscreener.com"
+TG = f"https://telegram.org{TOKEN}"
+DS = "https://dexscreener.com"
 STATE = "state.json"
 
 # ---- tune these ----
@@ -37,16 +37,16 @@ def get(url):
         r.raise_for_status()
         return r.json()
     except Exception as e:
-        print("fetch failed:", url, e)
+        print("fetch failed:", url, e, flush=True)
 
 def tg(method, **data):
     try:
         r = requests.post(f"{TG}/{method}", json=data, timeout=40).json()
         if not r.get("ok"):
-            print("telegram:", r.get("description"))
+            print("telegram:", r.get("description"), flush=True)
         return r
     except Exception as e:
-        print("telegram failed:", type(e).__name__)
+        print("telegram failed:", type(e).__name__, flush=True)
         return {}
 
 def money(n):
@@ -63,7 +63,7 @@ def candidates():
             if t.get("chainId") == "solana":
                 found.setdefault(t["tokenAddress"], t)
     for path in ("new_pools?page=1", "new_pools?page=2", "trending_pools?page=1"):
-        data = get("https://api.geckoterminal.com/api/v2/networks/solana/" + path) or {}
+        data = get("https://geckoterminal.com" + path) or {}
         for pool in data.get("data") or []:
             ref = ((pool.get("relationships") or {}).get("base_token") or {}).get("data") or {}
             if ref.get("id", "").startswith("solana_"):
@@ -81,7 +81,7 @@ def pairs(mints):
     return best
 
 def safety(mint):
-    r = get(f"https://api.rugcheck.xyz/v1/tokens/{mint}/report")
+    r = get(f"https://rugcheck.xyz{mint}/report")
     if not r or r.get("rugged") or r.get("mintAuthority") or r.get("freezeAuthority"):
         return None
     if any(x.get("level") == "danger" for x in r.get("risks") or []):
@@ -90,7 +90,8 @@ def safety(mint):
     holders = [h for h in r.get("topHolders") or []
                if h.get("owner") not in pools and h.get("address") not in pools]
     top10 = sum(h.get("pct", 0) for h in holders[:10])
-    lp = max([(m.get("lp") or {}).get("lpLockedPct", 0) for m in r.get("markets") or []] or)
+    lp_list = [(m.get("lp") or {}).get("lpLockedPct", 0) for m in r.get("markets") or []]
+    lp = max(lp_list) if lp_list else 0
     if not holders or top10 > MAX_TOP10 or lp < MIN_LP_LOCK:
         return None
     n = r.get("totalHolders") or 0
@@ -100,7 +101,7 @@ def safety(mint):
     held = max(sum(h.get("pct", 0) for h in holders if h.get("insider")),
                100 * linked / supply if supply else 0)
     if n < MIN_HOLDERS or insiders > MAX_INSIDERS or held > MAX_INSIDER_PCT:
-        print("skipped", mint, "holders", n, "insiders", insiders, f"insider% {held:.1f}")
+        print("skipped", mint, "holders", n, "insiders", insiders, f"insider% {held:.1f}", flush=True)
         return None
     return {"top10": top10, "lp": lp, "insiders": insiders, "holders": n, "held": held}
 
@@ -140,10 +141,10 @@ def card(mint, p, s, pts, profile):
             f"<i>Memecoins can go to zero. DYOR.</i>")
     tweet = (f"👀 ${base['symbol']} is on my radar\n\nMC {money(mc)} | 1h vol {money(p['volume']['h1'])} "
              f"| {chg:+.0f}% 1h\n\nCA: {mint}\n\nNFA, DYOR")
-    rows = [[{"text": "⚡ AXIOM", "url": f"https://axiom.trade/t/{mint}"},
-             {"text": "🟣 FOMO", "url": f"https://fomo.family/tokens/solana/{mint}"}],
+    rows = [[{"text": "⚡ AXIOM", "url": f"https://axiom.trade{mint}"},
+             {"text": "🟣 FOMO", "url": f"https://fomo.family{mint}"}],
             [{"text": "📈 Chart", "url": p["url"]},
-             {"text": "🐦 Post tweet", "url": "https://x.com/intent/post?text=" + urllib.parse.quote(tweet)}]]
+             {"text": "🐦 Post tweet", "url": "https://x.com" + urllib.parse.quote(tweet)}]]
     x = [l["url"] for l in profile.get("links") or [] if l.get("type") == "twitter"]
     if x:
         rows.append([{"text": "🔎 Coin’s X", "url": x[0]}])
@@ -163,7 +164,8 @@ def follow_ups(state):
     for m, p in pairs(list(live)).items():
         c = live[m]
         x = float(p.get("marketCap") or p.get("fdv") or 0) / c["mc"]
-        hit = max([n for n in (2, 3, 5, 10, 25) if x >= n] or)
+        hits = [n for n in (2, 3, 5, 10, 25) if x >= n]
+        hit = max(hits) if hits else 0
         if hit > c["best"]:
             c["best"] = hit
             send(f"🚀🚀 <b>${html.escape(c['sym'])} JUST DID {hit}X</b> since the alert!", reply=c["id"])
@@ -203,19 +205,24 @@ def main():
         for u in reversed(tg("getUpdates").get("result", [])):
             msg = u.get("message") or u.get("channel_post")
             if msg:
-                CHAT = str(msg["chat"]["id"]); break
+                CHAT = str(msg["chat"]["id"])
+                break
         if not CHAT:
             sys.exit("Send your bot a message in Telegram first, then run again.")
-        print("Your CHAT_ID is", CHAT)
+        print("Your CHAT_ID is", CHAT, flush=True)
     try:
-        with open(STATE) as f: state = json.load(f)
+        with open(STATE) as f:
+            state = json.load(f)
     except (OSError, ValueError):
         state = {}
-        send("🤖 <b>DK Callouts is LIVE.</b> Hunting now… 👀")
-    while True:
-        try: scan(state)
-        except Exception as e: print("scan error:", e, flush=True)
-        if "--once" in sys.argv: break
+send("🤖 DK Callouts is LIVE. Hunting now… 👀")
+while True:
+try:
+scan(state)
+except Exception as e:
+print("scan error:", e, flush=True)
+if "--once" in sys.argv:
+break
 time.sleep(EVERY)
 
 if name == "main":
