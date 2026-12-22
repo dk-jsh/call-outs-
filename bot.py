@@ -10,7 +10,7 @@ STATE = "state.json"
 # ---- tune these ----
 MIN_LIQ, MIN_VOL_H1, MIN_MC, MAX_MC = 15_000, 10_000, 20_000, 3_000_000
 MAX_TOP10, MIN_LP_LOCK, MAX_AGE_H = 35, 90, 72
-MIN_HOLDERS, MAX_INSIDER_PCT, MAX_INSIDERS, MIN_AVG_TRADE = 500, 5, 10, 30
+MIN_HOLDERS, MAX_INSIDER_PCT, MAX_INSIDERS, MIN_AVG_TRADE = 250, 5, 10, 25
 CALL_SCORE, WATCH_SCORE, MAX_PER_SCAN, EVERY = 70, 55, 3, 120
 
 HYPE = ["🚨 WAKE UP, THIS ONE’S COOKING", "🔥 THE CHART JUST STOOD UP", "👀 SOMETHING’S BREWING HERE",
@@ -48,6 +48,12 @@ def candidates():
         for t in get(DS + path) or []:
             if t.get("chainId") == "solana":
                 found.setdefault(t["tokenAddress"], t)
+    for path in ("new_pools?page=1", "new_pools?page=2", "trending_pools?page=1"):
+        data = get("https://api.geckoterminal.com/api/v2/networks/solana/" + path) or {}
+        for pool in data.get("data") or []:
+            ref = ((pool.get("relationships") or {}).get("base_token") or {}).get("data") or {}
+            if ref.get("id", "").startswith("solana_"):
+                found.setdefault(ref["id"][7:], {})
     return found
 
 def pairs(mints):
