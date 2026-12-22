@@ -210,20 +210,20 @@ def main():
         if not CHAT:
             sys.exit("Send your bot a message in Telegram first, then run again.")
         print("Your CHAT_ID is", CHAT, flush=True)
-    try:
+       try:
         with open(STATE) as f:
             state = json.load(f)
     except (OSError, ValueError):
         state = {}
-send("🤖 DK Callouts is LIVE. Hunting now… 👀")
-while True:
-try:
-scan(state)
-except Exception as e:
-print("scan error:", e, flush=True)
-if "--once" in sys.argv:
-break
-time.sleep(EVERY)
+        send("🤖 DK Callouts is LIVE. Hunting now… 👀")
+    while True:
+        try:
+            scan(state)
+        except Exception as e:
+            print("scan error:", e, flush=True)
+        if "--once" in sys.argv:
+            break
+        time.sleep(EVERY)
 
-if name == "main":
-main()
+if __name__ == "__main__":
+    main()
